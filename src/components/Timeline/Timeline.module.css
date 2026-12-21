@@ -12,11 +12,10 @@
   padding: clamp(60px, 10vh, 120px) 5%;
   position: relative;
   overflow: clip;
-  /* Pine Trees (left screen), Hasegawa Tohaku, public domain via Wikimedia Commons. */
+  /* Clean room backdrop reconstructed from the supplied timeline reference. */
   background:
-    linear-gradient(to bottom, #f4e5caaa 0, #f4e5caaa clamp(110px, 12vw, 210px), transparent clamp(220px, 25vw, 420px)),
-    url("./pine-trees.webp") center center / cover no-repeat,
-    #d7bd95;
+    url("./shoji-room.webp") left center / cover no-repeat,
+    #e4c691;
   color: #35190f;
   text-align: center;
 }
@@ -39,6 +38,7 @@
   position: relative;
   font-size: clamp(38px, 5vw, 78px);
   margin-bottom: clamp(24px, 3vw, 48px);
+  text-shadow: 0 1px 5px #fff0cd, 0 0 12px #fff0cd;
 }
 
 .cards {
@@ -123,12 +123,17 @@
   .card:hover .art::before { transform: scale(1.07); }
 }
 
+/* Keep the garden opening visible beside the cards on wide screens. */
+@media (min-width: 1200px) {
+  .stage { padding-inline: 25% 5%; }
+}
+
 @media (max-width: 900px) {
   .stage {
     min-height: 100vh;
     min-height: 100svh;
     padding-block: clamp(48px, 8vh, 84px);
-    background-position: center, 38% center;
+    background-position: 64% center;
   }
   .content { max-width: 560px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
