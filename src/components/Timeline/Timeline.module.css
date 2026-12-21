@@ -9,14 +9,13 @@
   min-height: 120svh;
   display: grid;
   align-items: center;
-  padding: clamp(60px, 10vh, 120px) 5%;
+  padding: clamp(40px, 7vh, 84px) 4% clamp(40px, 7vh, 84px) 39%;
   position: relative;
   overflow: clip;
-  /* Pine Trees (left screen), Hasegawa Tohaku, public domain via Wikimedia Commons. */
+  /* The launch coordinates in motion.mjs match the fingertips in this artwork. */
   background:
-    linear-gradient(to bottom, #f4e5caaa 0, #f4e5caaa clamp(110px, 12vw, 210px), transparent clamp(220px, 25vw, 420px)),
-    url("./pine-trees.webp") center center / cover no-repeat,
-    #d7bd95;
+    url("./card-throw-room.png") left center / cover no-repeat,
+    #e4c691;
   color: #35190f;
   text-align: center;
 }
@@ -39,24 +38,78 @@
   position: relative;
   font-size: clamp(38px, 5vw, 78px);
   margin-bottom: clamp(24px, 3vw, 48px);
+  text-shadow: 0 1px 5px #fff0cd, 0 0 12px #fff0cd;
 }
 
 .cards {
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(14px, 1.6vw, 26px);
+  gap: clamp(9px, 1.15vw, 20px);
+  padding: 0;
+  margin: 0;
   list-style: none;
 }
 
 .cardSlot {
   min-width: 0;
   display: grid;
+  position: relative;
+  z-index: var(--timeline-z, 1);
 }
+
+.throwCard {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+}
+
+.cardBack {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background:
+    radial-gradient(circle at center, #d6af6b 0 7%, transparent 7.5%),
+    repeating-radial-gradient(ellipse at 50% 100%, transparent 0 8px, #b79b5d80 9px 10px, transparent 11px 17px),
+    #112838;
+  border: 5px solid #172838;
+  outline: 1px solid #d8bc83;
+  outline-offset: -9px;
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+  box-shadow: 0 8px 20px #12192150;
+  pointer-events: none;
+}
+
+.flick {
+  position: absolute;
+  left: var(--timeline-hand-x, 0px);
+  top: var(--timeline-hand-y, 0px);
+  width: 46px;
+  height: 46px;
+  opacity: var(--timeline-flick, 0);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 8;
+}
+.flick::before, .flick::after {
+  content: "";
+  position: absolute;
+  left: 48%;
+  top: 48%;
+  width: 30px;
+  height: 2px;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #fff9ca, transparent);
+  box-shadow: 0 0 5px #ffe5ad;
+}
+.flick::before { transform: rotate(-32deg); }
+.flick::after { transform: rotate(19deg); }
 
 .card {
   position: relative;
   container-type: inline-size;
+  backface-visibility: hidden;
   padding: 7px;
   background: #101e2b;
   color: #fff6e5;
@@ -96,7 +149,7 @@
   font-size: max(12px, 7.5cqi);
 }
 
-.card h2 { font-size: 18cqi; }
+.card h2 { font-size: 15.5cqi; overflow-wrap: anywhere; }
 
 .card h3 {
   margin: 5cqi 0 9cqi;
@@ -104,81 +157,91 @@
   font-size: max(12px, 7.5cqi);
 }
 
-/* Animate the inner elements only. Their outer wrappers stay in document flow. */
+/* Only the inner surfaces move: card slots remain stable layout targets. */
 @media (prefers-reduced-motion: no-preference) {
   .motion {
     opacity: var(--timeline-opacity, 1);
-    transform: translate3d(0, var(--timeline-y, 0px), 0)
-      scale(var(--timeline-scale, 1));
-    transition: transform 180ms ease-out, opacity 180ms ease-out;
+    transform: translate3d(0, var(--timeline-y, 0px), 0);
+    transition: transform 100ms ease-out, opacity 100ms ease-out;
   }
+
+  .throwCard {
+    transform: translate3d(var(--timeline-x, 0px), var(--timeline-y, 0px), 0)
+      perspective(1100px) rotateZ(var(--timeline-rotation, 0deg))
+      rotateY(var(--timeline-flip, 0deg)) scale(var(--timeline-scale, 1));
+    transition: transform 85ms ease-out;
+  }
+  .cardBack { display: block; }
+  .throwCard > .card, .cardBack { opacity: var(--timeline-opacity, 1); }
+  .cardBack { transition: opacity 85ms ease-out; }
+  .cardSlot[data-flight="true"] { pointer-events: none; }
+  .card { transition: translate 240ms ease, box-shadow 240ms ease, opacity 85ms ease-out; }
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .art::before { transition: transform 480ms ease; }
-  .card:hover {
+  .cardSlot:not([data-flight="true"]) .card:hover {
     translate: 0 -9px;
     box-shadow: 0 20px 30px #09111b66;
   }
   .card:hover .art::before { transform: scale(1.07); }
 }
 
-@media (max-width: 900px) {
+/* Preserve the complete woman and throwing hand above the cards on narrow
+   or portrait screens. The scene's exact size is also used by motion.mjs. */
+@media (max-width: 1099px), (aspect-ratio < 3/2) {
   .stage {
-    min-height: 100vh;
+    --timeline-scene-height: 230px;
     min-height: 100svh;
-    padding-block: clamp(48px, 8vh, 84px);
-    background-position: center, 38% center;
+    padding: calc(var(--timeline-scene-height) + 16px) 5% 34px;
+    align-items: start;
+    background: linear-gradient(#b76a32, #8b492b);
   }
-  .content { max-width: 560px; }
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--timeline-scene-height);
+    background: url("./card-throw-room.png") left center / cover no-repeat;
+    pointer-events: none;
+  }
+  .content { max-width: 450px; margin: 0 auto; }
+  .content > [data-timeline-motion] {
+    position: absolute;
+    top: 24px;
+    right: 4%;
+  }
+  .content h1 { font-size: clamp(29px, 7vw, 58px); margin: 0; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 }
 
 @media (max-width: 380px) {
-  .cards { grid-template-columns: minmax(0, 260px); justify-content: center; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage { --timeline-scene-height: 205px; }
 }
 
-/* Native sticky needs a viewport scrollport. Gate both the track and stage
-   on :has() so browsers without it retain the normal-flow layout. */
+/* Sticky is progressive enhancement: no scrolling is intercepted, and when
+   reduced motion is enabled or JS is absent, all four cards remain visible. */
 @supports (overflow: clip) {
-  @media (min-width: 901px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
-    :global(html):has(.timeline),
-    :global(body):has(.timeline) {
-      overflow-x: clip;
+  @media (min-width: 1100px) and (min-height: 640px) and (min-aspect-ratio: 3/2) and (prefers-reduced-motion: no-preference),
+    (min-width: 381px) and (max-width: 1099px) and (min-height: 800px) and (prefers-reduced-motion: no-preference) {
+    :global(html):has(.timeline[data-timeline-ready]),
+    :global(body):has(.timeline[data-timeline-ready]) { overflow-x: clip; }
+    :global(body):has(.timeline) .timeline[data-timeline-ready] {
+      min-height: 290svh;
     }
-
-    :global(body):has(.timeline) .timeline {
-      min-height: 220vh;
-      min-height: 220svh;
-    }
-
-    :global(body):has(.timeline) .stage {
+    :global(body):has(.timeline) .timeline[data-timeline-ready] .stage {
       position: sticky;
       top: 0;
-      min-height: 100vh;
       min-height: 100svh;
-      padding-block: clamp(22px, 3vh, 42px);
     }
   }
-}
 
-@media (prefers-reduced-motion: no-preference) {
-  /* Each card unfurls vertically, with a fine gilded edge at the fold. */
-  .card {
-    clip-path: inset(-25px -25px calc(100% - var(--timeline-reveal, 100%) - var(--timeline-shadow, 25px)) -25px);
-    transition: transform 180ms ease-out, opacity 180ms ease-out,
-      clip-path 160ms ease-out, translate 260ms ease, box-shadow 260ms ease;
-  }
-
-  .card::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    bottom: calc(100% - var(--timeline-reveal, 100%));
-    height: 3px;
-    background: linear-gradient(90deg, #795b31, #f4d99f 45%, #795b31);
-    opacity: var(--timeline-edge, 0);
-    pointer-events: none;
-    transition: bottom 160ms ease-out, opacity 160ms ease-out;
+  @media (min-width: 381px) and (max-width: 1099px) and (min-height: 800px) and (prefers-reduced-motion: no-preference) {
+    .timeline[data-timeline-ready] .stage {
+      --timeline-scene-height: 210px;
+      padding: 222px 5% 18px;
+    }
+    .timeline[data-timeline-ready] .content { max-width: min(340px, calc((100svh - 260px) / 1.95)); }
   }
 }

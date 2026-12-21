@@ -4,93 +4,126 @@ const smoothstep = (value) => {
   return t * t * (3 - 2 * t);
 };
 
-// Use the current viewport and untransformed wrappers, so upstream pinned
-// sections and viewport resizes cannot leave the timeline with stale triggers.
-export function getTimelinePose(rect, viewportHeight, column = 0) {
-  const height = Math.max(1, viewportHeight);
-  const stagger = Math.min(3, Math.max(0, column)) * 0.035;
-  const enter = smoothstep((height - rect.top) / (height * (0.36 + stagger)));
-  const leave = smoothstep(rect.bottom / (height * (0.29 + stagger * 0.5)));
-  const visibility = Math.min(enter, leave);
-
+// Exact 1774 × 887 image coordinates: the extended fingertips (662, 354).
+// Both backgrounds use left center / cover.
+export function getHandOrigin(stage, sceneHeight = 0) {
+  const height = sceneHeight || stage.height;
+  const width = Math.max(stage.width, height * 2);
+  const renderedHeight = width / 2;
   return {
-    // Preserve some visibility even during rapid scroll or transition.
-    opacity: 0.45 + 0.55 * visibility,
-    y: 64 * (1 - enter) - 42 * (1 - leave),
-    scale: 0.965 + 0.035 * visibility,
+    x: stage.left + width * (662 / 1774),
+    y: stage.top + (height - renderedHeight) / 2 + renderedHeight * (354 / 887),
   };
 }
 
-// Start the first scroll before the panel pins. The following three
-// unfold in overlapping intervals, leaving the end of the track for reading.
-export function getTimelineReveal(trackTop, runway, index) {
-  const progress = -trackTop / Math.max(1, runway);
-  const start = -0.26 + index * 0.21;
-  return smoothstep((progress - start) / 0.32);
+// Nonoverlapping throws and a reading interval after the last landing.
+export function getThrowProgress(trackTop, runway, index) {
+  return clamp((-trackTop / Math.max(1, runway) - index * 0.205) / 0.195);
 }
 
+export function getThrowPose(origin, rect, progress, index = 0) {
+  const t = clamp(progress);
+  if (t === 1) return { x: 0, y: 0, scale: 1, rotation: 0, flip: 0, opacity: 1 };
+  const travel = smoothstep(t);
+  const dx = origin.x - (rect.left + rect.width / 2);
+  const dy = origin.y - (rect.top + rect.height / 2);
+  const arc = Math.min(155, Math.max(55, Math.hypot(dx, dy) * 0.25));
+  const lift = 4 * t * (1 - t);
+  const spin = index % 2 ? -1 : 1;
+  return {
+    x: dx * (1 - travel),
+    y: dy * (1 - travel) - arc * lift,
+    scale: 0.20 + 0.80 * travel,
+    rotation: -48 * (1 - travel) + spin * 24 * lift,
+    flip: -180 * (1 - travel),
+    opacity: smoothstep(t / 0.12),
+  };
+}
+
+export function getTimelinePose(rect, viewportHeight) {
+  const height = Math.max(1, viewportHeight);
+  const enter = smoothstep((height - rect.top) / (height * 0.30));
+  const leave = smoothstep(rect.bottom / (height * 0.25));
+  return { opacity: 0.45 + 0.55 * Math.min(enter, leave), y: 55 * (1 - enter) - 36 * (1 - leave) };
+}
+
+const properties = ["--timeline-x", "--timeline-y", "--timeline-scale",
+  "--timeline-opacity", "--timeline-rotation", "--timeline-flip", "--timeline-z"];
+const sceneProperties = ["--timeline-hand-x", "--timeline-hand-y", "--timeline-flick"];
+
 export function attachTimelineMotion(root) {
-  if (!root) return undefined;
-  const elements = Array.from(root.querySelectorAll("[data-timeline-motion]"));
+  const stage = root?.firstElementChild;
+  if (!stage) return undefined;
+  const heading = root.querySelector("[data-timeline-motion]");
+  const cards = Array.from(root.querySelectorAll("[data-timeline-card]"));
   const media = window.matchMedia("(prefers-reduced-motion: reduce)");
   let frame = 0;
+  let first = true;
+  const set = (el, prop, value, suffix = "") =>
+    el.style.setProperty(prop, value.toFixed(4) + suffix);
 
   function reset() {
-    for (const el of elements) {
-      el.style.removeProperty("--timeline-opacity");
-      el.style.removeProperty("--timeline-y");
-      el.style.removeProperty("--timeline-scale");
-      el.style.removeProperty("--timeline-reveal");
-      el.style.removeProperty("--timeline-edge");
-      el.style.removeProperty("--timeline-shadow");
+    root.removeAttribute("data-timeline-ready");
+    for (const el of [heading, ...cards].filter(Boolean)) {
+      properties.forEach((key) => el.style.removeProperty(key));
+      el.removeAttribute("data-flight");
     }
+    sceneProperties.forEach((key) => stage.style.removeProperty(key));
+    first = true;
   }
 
   function update() {
     frame = 0;
     if (media.matches) return;
+    root.setAttribute("data-timeline-ready", "");
     const viewport = window.innerHeight;
     const bounds = root.getBoundingClientRect();
-    if (bounds.bottom < -viewport || bounds.top > viewport * 2) return;
+    if (!first && (bounds.bottom < -viewport || bounds.top > viewport * 2)) return;
+    first = false;
 
-    // A panel held in the viewport should remain at full visibility.
-    const stage = root.firstElementChild?.getBoundingClientRect();
-    const runway = stage ? bounds.height - stage.height : 0;
-    const sticky = runway > 1;
-    const held = sticky && Math.abs(stage.top) <= 1 && bounds.top < 0
-      && stage.height <= viewport + 2 && stage.bottom >= viewport - 2;
-
-    // Batch layout reads before writing any styles.
-    const positions = elements.map((el, index) => {
+    const stageRect = stage.getBoundingClientRect();
+    const computed = window.getComputedStyle(stage);
+    const runway = bounds.height - stageRect.height;
+    const sticky = computed.position === "sticky" && runway > 1;
+    const held = sticky && Math.abs(stageRect.top) <= 1 && bounds.top <= 0;
+    const sceneHeight = parseFloat(computed.getPropertyValue("--timeline-scene-height")) || 0;
+    const origin = getHandOrigin(stageRect, sceneHeight);
+    const titlePose = heading ? getTimelinePose(heading.getBoundingClientRect(), viewport) : null;
+    const positions = cards.map((el, index) => {
       const rect = el.getBoundingClientRect();
-      const column = index === 0 ? 0 : Math.round(el.offsetLeft / Math.max(1, el.offsetWidth));
-      const pose = held ? { opacity: 1, y: 0, scale: 1 } : getTimelinePose(rect, viewport, column);
-      if (index > 0) {
-        const reveal = sticky
-          ? getTimelineReveal(bounds.top, runway, index - 1)
-          : smoothstep((viewport - rect.top) / (Math.max(1, viewport) * (0.26 + Math.min(3, column) * 0.04)));
-        // Limit the offset to keep the folded panels within the stage.
-        pose.y += (1 - reveal) * 20;
-        pose.reveal = reveal;
-      }
-      return pose;
+      // For compact viewports without a sticky scene, scroll each row into
+      // view in order, and send each second card a little later.
+      const column = index > 0 && el.offsetLeft > cards[index - 1].offsetLeft ? 1 : 0;
+      const progress = sticky
+        ? getThrowProgress(bounds.top, runway, index)
+        : clamp((viewport * (1.03 - column * 0.12) - rect.top) / (viewport * 0.28));
+      const launch = sticky ? origin : { x: origin.x, y: Math.max(-60, origin.y) };
+      const pose = getThrowPose(launch, rect, progress, index);
+      // A landed card stays still and readable until the whole stage leaves.
+      return { progress, pose };
     });
 
-    elements.forEach((el, index) => {
-      const pose = positions[index];
-      el.style.setProperty("--timeline-opacity", pose.opacity.toFixed(3));
-      el.style.setProperty("--timeline-y", pose.y.toFixed(2) + "px");
-      el.style.setProperty("--timeline-scale", pose.scale.toFixed(4));
-      if (pose.reveal !== undefined) {
-        const reveal = pose.reveal;
-        el.style.setProperty("--timeline-reveal", (22 + reveal * 78).toFixed(2) + "%");
-        el.style.setProperty("--timeline-edge", (1 - reveal).toFixed(3));
-        el.style.setProperty("--timeline-shadow", (25 * reveal ** 8).toFixed(2) + "px");
-      } else {
-        el.style.removeProperty("--timeline-reveal");
-        el.style.removeProperty("--timeline-edge");
-        el.style.removeProperty("--timeline-shadow");
-      }
+    if (titlePose) {
+      set(heading, "--timeline-y", held ? 0 : titlePose.y, "px");
+      set(heading, "--timeline-opacity", held ? 1 : titlePose.opacity);
+    }
+    set(stage, "--timeline-hand-x", origin.x - stageRect.left, "px");
+    set(stage, "--timeline-hand-y", origin.y - stageRect.top, "px");
+    // A short glint at the fingertips emphasizes release.
+    const flick = Math.max(0, ...positions.map(({ progress }) =>
+      progress > 0 && progress < 0.28 ? Math.sin(progress / 0.28 * Math.PI) : 0));
+    set(stage, "--timeline-flick", flick);
+
+    cards.forEach((el, index) => {
+      const { pose, progress } = positions[index];
+      set(el, "--timeline-x", pose.x, "px");
+      set(el, "--timeline-y", pose.y, "px");
+      set(el, "--timeline-scale", pose.scale);
+      set(el, "--timeline-opacity", pose.opacity);
+      set(el, "--timeline-rotation", pose.rotation, "deg");
+      set(el, "--timeline-flip", pose.flip, "deg");
+      set(el, "--timeline-z", progress > 0 && progress < 1 ? 5 : 1);
+      el.setAttribute("data-flight", progress < 1 ? "true" : "false");
     });
   }
 
@@ -108,7 +141,6 @@ export function attachTimelineMotion(root) {
     }
   }
 
-  // Capture scroll from the page or any scroll container without intercepting it.
   window.addEventListener("scroll", schedule, { passive: true, capture: true });
   window.addEventListener("resize", schedule, { passive: true });
   window.addEventListener("pageshow", schedule);
@@ -117,11 +149,11 @@ export function attachTimelineMotion(root) {
 
   const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
   observer?.observe(root);
+  observer?.observe(stage);
   observer?.observe(document.body);
   const intersection = typeof IntersectionObserver !== "undefined"
-    ? new IntersectionObserver(schedule, { threshold: [0, 0.25, 0.5, 0.75, 1] })
-    : null;
-  elements.forEach((el) => intersection?.observe(el));
+    ? new IntersectionObserver(schedule, { threshold: [0, 0.25, 0.5, 0.75, 1] }) : null;
+  cards.forEach((el) => intersection?.observe(el));
   schedule();
 
   return () => {

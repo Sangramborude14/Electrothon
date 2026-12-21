@@ -30,6 +30,7 @@ export default function Timeline() {
   return (
     <section ref={section} id="timeline" aria-labelledby="timeline-title" className={styles.timeline}>
       <div className={styles.stage}>
+        <span className={styles.flick} aria-hidden="true" />
         <div className={styles.content}>
           <div data-timeline-motion>
             <div className={styles.motion}>
@@ -38,14 +39,17 @@ export default function Timeline() {
           </div>
           <ol className={styles.cards}>
             {milestones.map(({ title, date, detail, art }) => (
-              <li key={title} className={styles.cardSlot} data-timeline-motion>
-                <div className={styles.motion + " " + styles.card}>
-                  <div className={`${styles.art} ${art}`} aria-hidden="true" />
-                  <time className={varela.className} dateTime={date}>
-                    {formatDate.format(new Date(date))}
-                  </time>
-                  <h2 className={kogama.className}>{title}</h2>
-                  <h3 className={varela.className}>{detail}</h3>
+              <li key={title} className={styles.cardSlot} data-timeline-card>
+                <div className={styles.throwCard}>
+                  <div className={styles.cardBack} aria-hidden="true" />
+                  <div className={styles.card}>
+                    <div className={`${styles.art} ${art}`} aria-hidden="true" />
+                    <time className={varela.className} dateTime={date}>
+                      {formatDate.format(new Date(date))}
+                    </time>
+                    <h2 className={kogama.className}>{title}</h2>
+                    <h3 className={varela.className}>{detail}</h3>
+                  </div>
                 </div>
               </li>
             ))}
